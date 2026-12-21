@@ -25,8 +25,17 @@ from config.logger_config import logger
 
 # Import Playwright utilities for enhanced functionality
 from src.job_manager.search_customizer import BaseSearchCustomizer
-from src.utils.browser_utils import find_elements_safely, get_clean_text
+from src.utils.browser_utils import find_elements_safely
 from src.utils.utils import async_pause, load_yaml_file
+
+# LinkedIn repeats the component key on a nested div inside each result button.
+SEARCH_RESULT_CARD = "[role='button'][componentkey^='job-card-component-ref-']"
+
+
+async def component_job_id(card: Any) -> str:
+    key = await card.get_attribute("componentkey")
+    match = re.fullmatch(r"job-card-component-ref-([0-9]+)", key) if isinstance(key, str) else None
+    return match.group(1) if match else ""
 
 
 class SearchCustomizer(BaseSearchCustomizer):
@@ -288,6 +297,7 @@ if __name__ == "__main__":
     async def parse_visible_search_results(page: Any, limit: int = 25) -> list[dict[str, str]]:
         """Parse visible LinkedIn search result cards without opening/applying to jobs."""
         card_selectors = [
+            SEARCH_RESULT_CARD,
             ".scaffold-layout__list [data-view-name='job-card'][data-job-id]",
             ".scaffold-layout__list .job-card-job-posting-card-wrapper[data-job-id]",
             ".scaffold-layout__list div[data-job-id]",
@@ -325,7 +335,7 @@ if __name__ == "__main__":
                 if len(results) >= limit:
                     break
                 try:
-                    full_text = await get_clean_text(card)
+                    full_text = await card.inner_text()
                     is_applied = await is_applied_search_result_card(card, full_text)
                     fallback_title, fallback_company, fallback_location = _fallback_job_card_fields(
                         full_text
@@ -335,6 +345,8 @@ if __name__ == "__main__":
                         job_id = await card.get_attribute(
                             "data-job-id"
                         ) or await card.get_attribute("data-occludable-job-id")
+                        if not job_id:
+                            job_id = await component_job_id(card)
                         if job_id:
                             url = f"https://www.linkedin.com/jobs/view/{job_id}"
                     if url and url in seen_urls:

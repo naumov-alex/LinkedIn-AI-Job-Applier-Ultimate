@@ -21,6 +21,7 @@ from config.logger_config import logger
 from src.dashboard.runtime import StopRequested, emit_event
 from src.job_manager.job_manager import BaseJobManager
 from src.job_manager.linkedin.easy_applier_linkedin import LinkedInEasyApplier
+from src.job_manager.linkedin.search_customizer_linkedin import SEARCH_RESULT_CARD, component_job_id
 from src.pydantic_models.job_models import Job
 from src.utils.browser_utils import (
     debug_capture,
@@ -90,6 +91,7 @@ class LinkedInJobManager(BaseJobManager):
 
             # Find all job listing elements on the current page using multiple selectors
             job_selectors = [
+                SEARCH_RESULT_CARD,
                 ".scaffold-layout__list [data-view-name='job-card'][data-job-id]",
                 ".scaffold-layout__list .job-card-job-posting-card-wrapper[data-job-id]",
                 ".scaffold-layout__list div[data-job-id]",
@@ -164,6 +166,7 @@ class LinkedInJobManager(BaseJobManager):
     async def _is_applied_job_card(self, job_element: Any) -> bool:
         """Return True when the search result card is marked as already applied."""
         selectors = [
+            "text=/^Applied$/i",
             ".job-card-container__footer-job-state",
             ".job-card-container__footer-wrapper",
             "li",
@@ -537,7 +540,7 @@ class LinkedInJobManager(BaseJobManager):
                     return job_id
             except Exception:
                 pass
-        return ""
+        return await component_job_id(job_element)
 
     async def _extract_job_url(self, job_element) -> str | None:
         """Extract job URL from job element using multiple selector strategies (async)"""
@@ -942,6 +945,9 @@ if __name__ == "__main__":
         async def extract_job_url_from_element(job_element):
             """Extract job URL from job element using multiple selector strategies (async)"""
             print(f"🔍 Extracting job URL from element type: {type(job_element)}")
+            job_id = await component_job_id(job_element)
+            if job_id:
+                return LinkedInJobManager._canonical_job_url_from_id(job_id)
             # Try different selectors for job links
             link_selectors = [
                 "a[href*='/jobs/view/']",
@@ -980,6 +986,7 @@ if __name__ == "__main__":
             # Find all job listing elements using multiple selectors
             print("🔍 Looking for job elements...")
             job_selectors = [
+                SEARCH_RESULT_CARD,
                 "//*[starts-with(@class, 'flex-grow-1')]",
                 "div[data-job-id]",
                 ".jobs-search-results__list-item",

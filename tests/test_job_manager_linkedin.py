@@ -41,6 +41,29 @@ def test_job():
 
 class TestGetVacanciesFromPage:
     @pytest.mark.asyncio
+    async def test_search_results_cards_without_links(self, manager):
+        card = MagicMock()
+        card.get_attribute = AsyncMock(
+            side_effect={"componentkey": "job-card-component-ref-123456"}.get
+        )
+        card.locator.return_value.count = AsyncMock(return_value=0)
+        card.text_content = AsyncMock(return_value="Software Engineer")
+
+        async def find_cards(page, selector, by):
+            if selector == "[role='button'][componentkey^='job-card-component-ref-']":
+                return [card]
+            return []
+
+        with (
+            patch.object(manager, "_scroll_to_load_jobs"),
+            patch("src.job_manager.linkedin.job_manager_linkedin.find_elements_safely", find_cards),
+            patch("src.job_manager.linkedin.job_manager_linkedin.emit_event"),
+        ):
+            result = await manager.get_vacancies_from_page()
+
+        assert result == [{"url": "https://www.linkedin.com/jobs/view/123456", "id": "123456"}]
+
+    @pytest.mark.asyncio
     async def test_returns_vacancies_with_urls(self, manager):
         mock_element = AsyncMock()
         with (
